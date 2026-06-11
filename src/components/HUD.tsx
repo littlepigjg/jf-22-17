@@ -1,6 +1,6 @@
 import { useGameStore } from '../stores/useGameStore';
 import { getLegalFirstBalls } from '../game/rules';
-import { BALL_COLORS } from '../game/constants';
+import { BALL_COLORS, GOLDEN_NINE_MESSAGE } from '../game/constants';
 import type { GameMode } from '../game/types';
 
 export default function HUD() {
@@ -12,6 +12,7 @@ export default function HUD() {
   const targetBallHint = useGameStore((s) => s.targetBallHint);
   const turnNumber = useGameStore((s) => s.turnNumber);
   const phase = useGameStore((s) => s.phase);
+  const goldenNineWin = useGameStore((s) => s.goldenNineWin);
 
   const currentPlayer = players.find((p) => p.id === currentPlayerId);
 
@@ -69,9 +70,21 @@ export default function HUD() {
         </div>
       </div>
 
-      {targetBallHint && (
+      {mode === '9ball' && turnNumber === 1 && phase === 'aiming' && !goldenNineWin && (
+        <div className="px-4 py-3 rounded-lg bg-gradient-to-r from-amber-900/50 via-amber-800/40 to-amber-900/50 border border-amber-500/60 text-amber-200 text-sm text-center shadow-[0_0_20px_rgba(212,168,75,0.2)] animate-pulse">
+          {GOLDEN_NINE_MESSAGE}
+        </div>
+      )}
+
+      {targetBallHint && !goldenNineWin && (
         <div className="px-4 py-2 rounded-lg bg-emerald-900/30 border border-emerald-700/40 text-emerald-300 text-sm text-center">
           {targetBallHint}
+        </div>
+      )}
+
+      {goldenNineWin && (
+        <div className="px-4 py-3 rounded-lg bg-gradient-to-r from-yellow-500/30 via-amber-400/40 to-yellow-500/30 border-2 border-amber-400/80 text-amber-100 text-base font-bold text-center shadow-[0_0_30px_rgba(251,191,36,0.4)]">
+          🎉✨ {targetBallHint} ✨🎉
         </div>
       )}
     </div>

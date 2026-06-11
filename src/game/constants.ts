@@ -70,6 +70,12 @@ export const FOUL_MESSAGES: Record<string, string> = {
   EIGHT_BALL_POCKETED_EARLY: '犯规：8号球被提前打入！',
 };
 
+export const GOLDEN_NINE_MESSAGE = '⭐ 黄金9规则启用：开球直接打进9号球即获胜！';
+export const GOLDEN_NINE_WIN_MESSAGE = '🎉 黄金9！一击制胜！';
+
+export const CANVAS_W = 880;
+export const CANVAS_H = 480;
+
 export function createBall(id: number, x: number, y: number): Ball {
   const colorInfo = BALL_COLORS[id] || BALL_COLORS[1];
   return {

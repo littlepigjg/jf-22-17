@@ -1,6 +1,6 @@
 import type { Ball, FoulType, GameMode, Player, Shot } from './types';
 import { FoulType as FoulTypeEnum } from './types';
-import { FOUL_MESSAGES } from './constants';
+import { FOUL_MESSAGES, GOLDEN_NINE_WIN_MESSAGE } from './constants';
 import {
   calculateScoreAndUpdatePlayers,
   assignGroupsOnFirstPocket,
@@ -90,6 +90,7 @@ export interface ResolveResult {
   groupsAssigned: boolean;
   scoredBallIds: number[];
   scoreGained: number;
+  goldenNineWin: boolean;
 }
 
 export function resolveShot(
@@ -100,6 +101,7 @@ export function resolveShot(
   currentPlayerId: number,
   foul: FoulType,
   groupsAssigned: boolean,
+  turnNumber: number,
 ): ResolveResult {
   const hasFoul = foul !== FoulTypeEnum.NONE;
   let switchTurn = true;
@@ -110,6 +112,7 @@ export function resolveShot(
 
   let groupsNowAssigned = groupsAssigned;
   let hintMessage: string | null = null;
+  let goldenNineWin = false;
 
   if (mode === '8ball' && !groupsAssigned && pocketedNonCue.length > 0 && !hasFoul) {
     const assignResult = assignGroupsOnFirstPocket(balls, pocketedNonCue, currentPlayers, currentPlayerId);
@@ -154,6 +157,7 @@ export function resolveShot(
           groupsAssigned: groupsNowAssigned,
           scoredBallIds: scoreResult.scoredBallIds,
           scoreGained: scoreResult.scoreGained,
+          goldenNineWin: false,
         };
       }
       if (hasFoul || groupBallsRemaining > 0) {
@@ -167,13 +171,32 @@ export function resolveShot(
           groupsAssigned: groupsNowAssigned,
           scoredBallIds: [],
           scoreGained: 0,
+          goldenNineWin: false,
         };
       }
     }
   }
 
   if (mode === '9ball') {
-    if (pocketedNonCue.includes(9) && !hasFoul) {
+    const ninePocketed = pocketedNonCue.includes(9);
+
+    if (ninePocketed && turnNumber === 1 && !hasFoul) {
+      goldenNineWin = true;
+      const scoreResult = calculateScoreAndUpdatePlayers(mode, balls, shot, currentPlayers, currentPlayerId, hasFoul);
+      return {
+        switchTurn: false,
+        gameOver: true,
+        winnerId: currentPlayerId,
+        hintMessage: GOLDEN_NINE_WIN_MESSAGE + ` ${currentPlayer.name} 获胜！`,
+        updatedPlayers: scoreResult.updatedPlayers,
+        groupsAssigned: groupsNowAssigned,
+        scoredBallIds: scoreResult.scoredBallIds,
+        scoreGained: scoreResult.scoreGained,
+        goldenNineWin: true,
+      };
+    }
+
+    if (ninePocketed && !hasFoul) {
       const scoreResult = calculateScoreAndUpdatePlayers(mode, balls, shot, currentPlayers, currentPlayerId, hasFoul);
       return {
         switchTurn: false,
@@ -184,6 +207,7 @@ export function resolveShot(
         groupsAssigned: groupsNowAssigned,
         scoredBallIds: scoreResult.scoredBallIds,
         scoreGained: scoreResult.scoreGained,
+        goldenNineWin: false,
       };
     }
 
@@ -203,5 +227,6 @@ export function resolveShot(
     groupsAssigned: groupsNowAssigned,
     scoredBallIds: scoreResult.scoredBallIds,
     scoreGained: scoreResult.scoreGained,
+    goldenNineWin,
   };
 }

@@ -16,6 +16,7 @@ export default function GamePage() {
   const showAimLine = useGameStore((s) => s.showAimLine);
   const foul = useGameStore((s) => s.foul);
   const replayRecording = useGameStore((s) => s.replayRecording);
+  const goldenNineWin = useGameStore((s) => s.goldenNineWin);
   const backToMenu = useGameStore((s) => s.backToMenu);
   const resetGame = useGameStore((s) => s.resetGame);
   const saveReplayToStorage = useGameStore((s) => s.saveReplayToStorage);
@@ -113,11 +114,31 @@ export default function GamePage() {
               <HUD />
 
               {isGameOver && winner && (
-                <div className="mt-4 rounded-2xl bg-gradient-to-br from-amber-900/50 via-amber-950/70 to-zinc-900/50 backdrop-blur-xl border border-amber-600/40 p-6 shadow-2xl text-center">
-                  <div className="text-5xl mb-3">🏆</div>
-                  <div className="text-3xl font-serif font-black bg-gradient-to-b from-amber-300 to-amber-500 bg-clip-text text-transparent mb-2">
+                <div className={`mt-4 rounded-2xl backdrop-blur-xl border p-6 shadow-2xl text-center ${
+                  goldenNineWin
+                    ? 'bg-gradient-to-br from-yellow-500/40 via-amber-500/50 to-orange-500/40 border-amber-400/70 shadow-[0_0_60px_rgba(251,191,36,0.35)]'
+                    : 'bg-gradient-to-br from-amber-900/50 via-amber-950/70 to-zinc-900/50 border-amber-600/40'
+                }`}>
+                  {goldenNineWin && (
+                    <div className="mb-2 flex items-center justify-center gap-2 text-amber-300 text-sm font-bold animate-pulse">
+                      <span>✨</span>
+                      <span>⭐ GOLDEN 9 ⭐</span>
+                      <span>✨</span>
+                    </div>
+                  )}
+                  <div className="text-5xl mb-3">{goldenNineWin ? '🏆🎉' : '🏆'}</div>
+                  <div className={`text-3xl font-serif font-black bg-gradient-to-b bg-clip-text text-transparent mb-2 ${
+                    goldenNineWin
+                      ? 'from-yellow-200 via-amber-300 to-orange-400'
+                      : 'from-amber-300 to-amber-500'
+                  }`}>
                     {winner.name} 获胜！
                   </div>
+                  {goldenNineWin && (
+                    <div className="text-amber-200 text-sm mb-2 font-medium">
+                      ⚡ 黄金9！开球一击制胜！
+                    </div>
+                  )}
                   <div className="text-zinc-400 text-sm mb-5">
                     共进行 {useGameStore.getState().turnNumber} 回合
                   </div>

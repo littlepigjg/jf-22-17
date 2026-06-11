@@ -7,13 +7,12 @@ import {
   PLAYFIELD_RIGHT,
   PLAYFIELD_TOP,
   PLAYFIELD_BOTTOM,
+  CANVAS_W,
+  CANVAS_H,
 } from '../game/constants';
 import { v } from '../utils/math';
 import { predictShot } from '../game/prediction';
 import { drawTable, drawBall, clearCanvas, roundRect } from '../game/draw-helpers';
-
-const CANVAS_W = 880;
-const CANVAS_H = 480;
 
 export default function GameCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -21,6 +20,10 @@ export default function GameCanvas() {
   const lastTimeRef = useRef<number>(performance.now());
   const mouseRef = useRef({ x: 0, y: 0 });
   const animRef = useRef({ cueShrink: 0 });
+  const particlesRef = useRef<Particle[]>([]);
+  const fireworksRef = useRef<Firework[]>([]);
+  const lastGoldenNineStateRef = useRef(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const phase = useGameStore((s) => s.phase);
   const balls = useGameStore((s) => s.balls);
@@ -35,6 +38,7 @@ export default function GameCanvas() {
   const winner = useGameStore((s) => s.winner);
   const currentPlayerId = useGameStore((s) => s.currentPlayerId);
   const players = useGameStore((s) => s.players);
+  const goldenNineWin = useGameStore((s) => s.goldenNineWin);
 
   const setAimAngle = useGameStore((s) => s.setAimAngle);
   const startCharge = useGameStore((s) => s.startCharge);
@@ -45,12 +49,111 @@ export default function GameCanvas() {
   const aiTakeTurn = useGameStore((s) => s.aiTakeTurn);
   const placeFreeBall = useGameStore((s) => s.placeFreeBall);
 
+  interface Particle {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    life: number;
+    maxLife: number;
+    color: string;
+    size: number;
+  }
+
+  interface Firework {
+    x: number;
+    y: number;
+    targetY: number;
+    vy: number;
+    color: string;
+    exploded: boolean;
+    trail: { x: number; y: number }[];
+  }
+
+  const createExplosion = (x: number, y: number, count: number) => {
+    const colors = ['#FBBF24', '#F59E0B', '#FCD34D', '#FEF3C7', '#FDE68A', '#DC2626', '#F87171'];
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
+      const speed = 2 + Math.random() * 4;
+      particlesRef.current.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 60 + Math.random() * 30,
+        maxLife: 90,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        size: 2 + Math.random() * 3,
+      });
+    }
+  };
+
+  const launchFirework = () => {
+    const colors = ['#FBBF24', '#F59E0B', '#FCD34D', '#FDE68A'];
+    fireworksRef.current.push({
+      x: 100 + Math.random() * (CANVAS_W - 200),
+      y: CANVAS_H,
+      targetY: 60 + Math.random() * 120,
+      vy: -8 - Math.random() * 3,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      exploded: false,
+      trail: [],
+    });
+  };
+
+  const playGoldenNineSound = () => {
+    try {
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+
+      const notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const startTime = ctx.currentTime + i * 0.12;
+        gain.gain.setValueAtTime(0, startTime);
+        gain.gain.linearRampToValueAtTime(0.25, startTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
+        osc.start(startTime);
+        osc.stop(startTime + 0.4);
+      });
+
+      setTimeout(() => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1046.5, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(2093.0, ctx.currentTime + 0.3);
+        gain.gain.setValueAtTime(0, ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.8);
+      }, 500);
+    } catch (e) {
+      console.warn('Audio not available');
+    }
+  };
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d')!;
 
     let lastAITime = 0;
+    let lastFireworkTime = 0;
+    let goldenNineTriggered = false;
 
     const loop = (time: number) => {
       const dt = Math.min(0.05, (time - lastTimeRef.current) / 1000);
@@ -58,6 +161,17 @@ export default function GameCanvas() {
 
       const curPhase = useGameStore.getState().phase;
       const curBalls = useGameStore.getState().balls;
+      const curGoldenNine = useGameStore.getState().goldenNineWin;
+
+      if (curGoldenNine && !lastGoldenNineStateRef.current) {
+        playGoldenNineSound();
+        for (let i = 0; i < 4; i++) {
+          setTimeout(() => launchFirework(), i * 200);
+        }
+        createExplosion(CANVAS_W / 2, CANVAS_H / 2, 80);
+        goldenNineTriggered = true;
+      }
+      lastGoldenNineStateRef.current = curGoldenNine;
 
       if (curPhase === 'charging') {
         updateCharge(dt);
@@ -80,6 +194,43 @@ export default function GameCanvas() {
           lastAITime = time;
           aiTakeTurn();
         }
+      }
+
+      if (curGoldenNine) {
+        particlesRef.current = particlesRef.current.filter((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.08;
+          p.vx *= 0.99;
+          p.life -= 1;
+          return p.life > 0;
+        });
+
+        if (time - lastFireworkTime > 350) {
+          lastFireworkTime = time;
+          launchFirework();
+        }
+
+        fireworksRef.current = fireworksRef.current.filter((f) => {
+          f.trail.push({ x: f.x, y: f.y });
+          if (f.trail.length > 8) f.trail.shift();
+
+          if (!f.exploded) {
+            f.y += f.vy;
+            f.vy += 0.15;
+            if (f.y <= f.targetY || f.vy >= 0) {
+              f.exploded = true;
+              createExplosion(f.x, f.y, 40 + Math.floor(Math.random() * 30));
+              return false;
+            }
+            return true;
+          }
+          return false;
+        });
+      } else {
+        particlesRef.current = [];
+        fireworksRef.current = [];
+        goldenNineTriggered = false;
       }
 
       draw(ctx, curBalls, table);
@@ -181,7 +332,41 @@ export default function GameCanvas() {
     }
 
     if (winner) {
-      drawWinnerBanner(ctx, winner.name);
+      if (goldenNineWin) {
+        drawGoldenNineBanner(ctx, winner.name);
+      } else {
+        drawWinnerBanner(ctx, winner.name);
+      }
+    }
+
+    for (const f of fireworksRef.current) {
+      for (let i = 0; i < f.trail.length; i++) {
+        const alpha = (i + 1) / f.trail.length * 0.8;
+        ctx.fillStyle = f.color + Math.floor(alpha * 255).toString(16).padStart(2, '0');
+        ctx.beginPath();
+        ctx.arc(f.trail[i].x, f.trail[i].y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (!f.exploded) {
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    for (const p of particlesRef.current) {
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
   };
 
@@ -357,6 +542,75 @@ export default function GameCanvas() {
     ctx.font = 'bold 36px "Playfair Display", serif';
     ctx.textAlign = 'center';
     ctx.fillText(`${name} 获胜！`, x + w / 2, y + h / 2 + 10);
+    ctx.restore();
+  };
+
+  const drawGoldenNineBanner = (ctx: CanvasRenderingContext2D, name: string) => {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    const t = Date.now() / 1000;
+    for (let i = 0; i < 8; i++) {
+      const rad = (t * 1.5 + i * Math.PI / 4) % (Math.PI * 2);
+      const rx = CANVAS_W / 2 + Math.cos(rad) * 280;
+      const ry = CANVAS_H / 2 + Math.sin(rad) * 180;
+      const glow = ctx.createRadialGradient(rx, ry, 0, rx, ry, 60);
+      glow.addColorStop(0, 'rgba(251,191,36,0.35)');
+      glow.addColorStop(1, 'rgba(251,191,36,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(rx - 60, ry - 60, 120, 120);
+    }
+
+    const w = 520;
+    const h = 180;
+    const x = (CANVAS_W - w) / 2;
+    const y = (CANVAS_H - h) / 2;
+    const pulse = 1 + Math.sin(t * 4) * 0.02;
+
+    ctx.save();
+    ctx.translate(CANVAS_W / 2, CANVAS_H / 2);
+    ctx.scale(pulse, pulse);
+    ctx.translate(-CANVAS_W / 2, -CANVAS_H / 2);
+
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, '#4a2c0a');
+    grad.addColorStop(0.5, '#7a4a15');
+    grad.addColorStop(1, '#3d2817');
+    ctx.fillStyle = grad;
+    roundRect(ctx, x, y, w, h, 20);
+    ctx.fill();
+    ctx.strokeStyle = '#fcd34d';
+    ctx.lineWidth = 5;
+    ctx.shadowColor = '#fbbf24';
+    ctx.shadowBlur = 40;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = 'bold 18px "Playfair Display", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⭐ GOLDEN 9 ⭐', x + w / 2, y + 38);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 52px "Playfair Display", serif';
+    ctx.shadowColor = '#92400e';
+    ctx.shadowBlur = 8;
+    ctx.textAlign = 'center';
+    ctx.fillText('黄金9！一击制胜！', x + w / 2, y + 90);
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(`${name} 获胜！🎉`, x + w / 2, y + 132);
+
+    ctx.fillStyle = '#fffbeb';
+    ctx.font = 'italic 14px sans-serif';
+    ctx.globalAlpha = 0.7;
+    ctx.fillText('开球直接将9号球打入袋中', x + w / 2, y + 160);
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
     ctx.restore();
   };
 

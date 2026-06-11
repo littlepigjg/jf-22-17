@@ -115,6 +115,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   replayRecording: false,
   freeBall: false,
   groupsAssigned: false,
+  goldenNineWin: false,
 
   aimAngle: 0,
   power: 0,
@@ -151,6 +152,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       replayRecording: true,
       freeBall: false,
       groupsAssigned: false,
+      goldenNineWin: false,
       aimAngle: 0,
       power: 0,
       isCharging: false,
@@ -248,6 +250,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       s.currentPlayerId,
       foulResult.foul,
       s.groupsAssigned,
+      s.turnNumber,
     );
 
     const updatedPlayers = resolve.updatedPlayers;
@@ -282,6 +285,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         targetBallHint: resolve.hintMessage,
         replayRecording: false,
         groupsAssigned,
+        goldenNineWin: resolve.goldenNineWin,
       });
       return;
     }
@@ -305,6 +309,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnNumber,
       phase: 'aiming',
       currentShot: null,
+      goldenNineWin: resolve.goldenNineWin,
     });
   },
 
@@ -365,6 +370,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       replayRecording: false,
       menuTab: 'home',
       replayId: null,
+      goldenNineWin: false,
     });
   },
 }));
